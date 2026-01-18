@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>金字塔打印</title>
+<style>
+  body{font-family:Consolas,monospace;background:#f7f7f7;margin:0;padding:20px;}
+  h2{text-align:center;}
+  #stage{display:flex;gap:20px;max-width:1100px;margin:auto;}
+  #left,#right{flex:1;background:#fff;border:1px solid #ccc;border-radius:6px;padding:15px;}
+  #left pre{line-height:1.6;margin:0;font-size:15px;}
+  #right #screen{background:#222;color:#0f0;padding:10px 15px;border-radius:4px;min-height:200px;font-size:18px;white-space:pre;}
+  #controls{text-align:center;margin-top:15px;}
+  button{padding:6px 14px;margin:0 4px;font-size:14px;cursor:pointer;}
+  .hl{background:#fffb00;color:#000;font-weight:bold;}
+  /* 新增：变量表格 */
+  #vars{
+    margin-top:10px;
+    border-collapse:collapse;
+    width:100%;
+    font-size:14px;
+  }
+  #vars td,#vars th{
+    border:1px solid #999;
+    padding:4px 8px;
+    text-align:center;
+  }
+  #vars th{background:#eee;}
+  .curr{background:#fffb00;}
+</style>
+</head>
+
+<body>
+<h2>金字塔打印</h2>
+
+<div id="stage">
+  <!-- 左侧：代码区 -->
+  <div id="left">
+    <pre id="code">
+#include &lt;iostream&gt;
+using namespace std;
+int main(){
+    for(int i=1;i<=4;i++){          // 外层：控制“第几行”
+        for(int j=1;j<=2*i-1;j++){  // 内层：控制“本行打几个星”
+            cout<<"*";
+        }
+        cout<<endl;                 // 一行打完换行
+    }
+    return 0;
+}
+    </pre>
+  </div>
+
+  <!-- 右侧：输出区 + 变量表格 -->
+  <div id="right">
+    <div id="screen"></div>
+    <table id="vars">
+      <thead>
+        <tr><th>变量</th><th>当前值</th><th>说明</th></tr>
+      </thead>
+      <tbody>
+        <tr id="row-i"><td>i</td><td>-</td><td>外层循环：正在打印第 i 行</td></tr>
+        <tr id="row-j"><td>j</td><td>-</td><td>内层循环：本行已打印第 j 颗星</td></tr>
+        <tr id="row-need"><td>need</td><td>-</td><td>本行共需打印多少颗星（2*i-1）</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- 控制按钮 -->
+<div id="controls">
+  <button onclick="prevStep()">上一步</button>
+  <button onclick="nextStep()">下一步</button>
+  <button onclick="resetDemo()">重置</button>
+</div>
+
+<script>
+/************ 数据部分 ************/
+const steps=[
+  // 0. 初始
+  {hl:[],i:'-',j:'-',need:'-',info:'准备开始'},
+  // 1. 外层 i=1
+  {hl:[2],i:1,j:'-',need:1,info:'外层循环开始'},
+  // 2. 内层 j=1
+  {hl:[3],i:1,j:1,need:1,info:'内层循环开始'},
+  // 3. 打印星
+  {hl:[4],i:1,j:1,need:1,info:'cout<<"*";'},
+  // 4. j++ → 2，跳出内层
+  {hl:[3],i:1,j:2,need:1,info:'j++后j=2，条件不成立，内层结束'},
+  // 5. 换行
+  {hl:[5],i:1,j:'-',need:1,info:'cout<<endl;'},
+  // 6. i=2
+  {hl:[2],i:2,j:'-',need:3,info:'i++后i=2'},
+  // 7. j 重置 1
+  {hl:[3],i:2,j:1,need:3,info:'内层开始'},
+  // 8. 打印星（j=1）
+  {hl:[4],i:2,j:1,need:3,info:'打印第1颗星'},
+  // 9. j=2
+  {hl:[3],i:2,j:2,need:3,info:'j++后j=2'},
+  //10. 打印星（j=2）
+  {hl:[4],i:2,j:2,need:3,info:'打印第2颗星'},
+  //11. j=3
+  {hl:[3],i:2,j:3,need:3,info:'j++后j=3'},
+  //12. 打印星（j=3）
+  {hl:[4],i:2,j:3,need:3,info:'打印第3颗星'},
+  //13. j=4 跳出
+  {hl:[3],i:2,j:4,need:3,info:'j++后j=4，条件不成立，内层结束'},
+  //14. 换行
+  {hl:[5],i:2,j:'-',need:3,info:'换行'},
+  //15. i=3
+  {hl:[2],i:3,j:'-',need:5,info:'i++后i=3'},
+  //16. j=1
+  {hl:[3],i:3,j:1,need:5,info:'内层开始'},
+  //17~25 连续打5颗星
+  {hl:[4],i:3,j:1,need:5,info:'打印星'}, //17
+  {hl:[3],i:3,j:2,need:5,info:'j=2'},   //18
+  {hl:[4],i:3,j:2,need:5,info:'打印星'}, //19
+  {hl:[3],i:3,j:3,need:5,info:'j=3'},   //20
+  {hl:[4],i:3,j:3,need:5,info:'打印星'}, //21
+  {hl:[3],i:3,j:4,need:5,info:'j=4'},   //22
+  {hl:[4],i:3,j:4,need:5,info:'打印星'}, //23
+  {hl:[3],i:3,j:5,need:5,info:'j=5'},   //24
+  {hl:[4],i:3,j:5,need:5,info:'打印星'}, //25
+  {hl:[3],i:3,j:6,need:5,info:'j=6 跳出'}, //26
+  {hl:[5],i:3,j:'-',need:5,info:'换行'}, //27
+  // i=4 共7星
+  {hl:[2],i:4,j:'-',need:7,info:'i++后i=4'}, //28
+  {hl:[3],i:4,j:1,need:7,info:'内层开始'}, //29
+  // 连续7次
+  {hl:[4],i:4,j:1,need:7,info:'打印星'}, //30
+  {hl:[3],i:4,j:2,need:7,info:'j=2'},   //31
+  {hl:[4],i:4,j:2,need:7,info:'打印星'}, //32
+  {hl:[3],i:4,j:3,need:7,info:'j=3'},   //33
+  {hl:[4],i:4,j:3,need:7,info:'打印星'}, //34
+  {hl:[3],i:4,j:4,need:7,info:'j=4'},   //35
+  {hl:[4],i:4,j:4,need:7,info:'打印星'}, //36
+  {hl:[3],i:4,j:5,need:7,info:'j=5'},   //37
+  {hl:[4],i:4,j:5,need:7,info:'打印星'}, //38
+  {hl:[3],i:4,j:6,need:7,info:'j=6'},   //39
+  {hl:[4],i:4,j:6,need:7,info:'打印星'}, //40
+  {hl:[3],i:4,j:7,need:7,info:'j=7'},   //41
+  {hl:[4],i:4,j:7,need:7,info:'打印星'}, //42
+  {hl:[3],i:4,j:8,need:7,info:'j=8 跳出'}, //43
+  {hl:[5],i:4,j:'-',need:7,info:'换行'}, //44
+  // 外层结束
+  {hl:[2],i:5,j:'-',need:'-',info:'i=5 跳出外层，结束'}, //45
+  {hl:[],i:'-',j:'-',need:'-',info:'程序结束，金字塔完成！'}  //46
+];
+
+/************ 逻辑部分 ************/
+let idx=0;
+const screen=document.getElementById('screen');
+const code=document.getElementById('code');
+let lines=code.innerHTML.split('\n');
+
+function render(){
+  // 代码高亮
+  code.innerHTML=lines.map((L,i)=>{
+    return steps[idx].hl.includes(i)? `<span class="hl">${L}</span>` : L;
+  }).join('\n');
+
+  // 输出屏幕
+  let stars='';
+  let lineStars=[1,3,5,7];
+  let doneRows=0;
+  if(idx>=5) doneRows=1;
+  if(idx>=14) doneRows=2;
+  if(idx>=27) doneRows=3;
+  if(idx>=44) doneRows=4;
+  for(let r=0;r<doneRows;r++){
+    stars+='*'.repeat(lineStars[r])+'\n';
+  }
+  let currRow=doneRows+1;
+  if(currRow<=4 && idx>=2){
+    let need=lineStars[currRow-1];
+    let already=0;
+    if(currRow===1 && idx>=3) already=1;
+    if(currRow===2 && idx>=8) already=Math.min(need,Math.floor((idx-7)/2));
+    if(currRow===3 && idx>=17) already=Math.min(need,Math.floor((idx-16)/2));
+    if(currRow===4 && idx>=30) already=Math.min(need,Math.floor((idx-29)/2));
+    stars+='*'.repeat(already);
+  }
+  screen.textContent=stars;
+
+  // 更新变量表格
+  document.querySelector('#row-i td:nth-child(2)').textContent=steps[idx].i;
+  document.querySelector('#row-j td:nth-child(2)').textContent=steps[idx].j;
+  document.querySelector('#row-need td:nth-child(2)').textContent=steps[idx].need;
+}
+
+function nextStep(){
+  if(idx<steps.length-1){ idx++; render(); }
+}
+function prevStep(){
+  if(idx>0){ idx--; render(); }
+}
+function resetDemo(){
+  idx=0; render();
+}
+
+// 初始
+render();
+</script>
+
+</body>
+</html>
